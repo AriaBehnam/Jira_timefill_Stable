@@ -196,3 +196,17 @@ test("diagnose: all-day labels that are not read say why, and 'look for' lists e
   assert.equal(P.whyNot("Delta demo, all day event, Wednesday, November 4, 2026, Busy", { now }), null);
 });
 
+
+test("an event without a title shown as Out of office is kept (time off); without a title and busy it is not", () => {
+  const timed = parse("14:00 to 18:00, Tuesday, November 10, 2026, Out of office");
+  assert.deepEqual([...brief(timed), timed.untitled], ["Out of office", "2026-11-10T14:00", "2026-11-10T18:00", false, 3, true]);
+  const allDay = parse("all day event, mercoledì 11 novembre 2026, Fuori sede");
+  assert.deepEqual([...brief(allDay), allDay.untitled], ["Out of office", "2026-11-11T00:00", "2026-11-12T00:00", true, 3, true]);
+  const named = parse("(No subject), 09:00 to 12:00, Monday, November 9, 2026, Out of office");
+  assert.deepEqual([named.subject, named.untitled], ["(No subject)", true]); // Outlook's own text stays
+  assert.equal(parse("14:00 to 18:00, Tuesday, November 10, 2026, Busy"), null); // no title, not time off: not an event
+  assert.equal(parse("Ferie, 14:00 to 18:00, Tuesday, November 10, 2026, Out of office").untitled, undefined);
+  // kept when stored
+  const cache = P.mergeIntoCache({}, ["2026-11-10"], [timed], new Date(2026, 10, 10, 9));
+  assert.equal(cache["2026-11-10"].events[0].untitled, true);
+});

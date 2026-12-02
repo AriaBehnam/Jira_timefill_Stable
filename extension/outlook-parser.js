@@ -100,8 +100,12 @@
       /^\d{1,2}:\d{2} [AP]M to .*?, \d+ events?,/i,
       /^\d{1,2}[:.]\d{2}(?:\s?[AP]\.?M\.?)?\s+(?:to|-|–|alle)\s+.*?,\s*\d+\s+(?:events?|eventi|appuntamenti),/i,
     ],
-    // Parsed events whose title is empty or only a number / year (e.g. "2026") are skipped.
+    // Parsed events whose title is empty or only a number / year (e.g. "2026") are skipped,
+    // except an event shown as Out of office: it is kept (untitled: true), named "Out of office" when it has no text.
     meaninglessTitle: /^[\d\s.,:;\/\-–]*$/,
+    // What Outlook writes for an event without a title.
+    noTitle: /^\(?\s*(?:no title|untitled|no subject|nessun titolo|senza titolo|nessun oggetto)\s*\)?$/i,
+    untitledOof: "Out of office",
   };
   // =================================================================================
 
@@ -287,11 +291,16 @@
     for (const [i, p] of parts.entries()) { if (isMetaPart(p, opts, i)) break; lead.push(p.trim()); }
     let subject = lead.join(", ");
     if (!subject) subject = (parts.find((p, i) => !isMetaPart(p, opts, i)) || "").trim();
-    if (CONFIG.meaninglessTitle.test(subject)) return null; // no real title: not an event we can use
+    // no title: not an event we can use, unless it is shown as Out of office (time off without a name)
+    const blank = CONFIG.meaninglessTitle.test(subject);
+    const untitled = busy === 3 && (blank || CONFIG.noTitle.test(subject));
+    if (untitled && blank) subject = CONFIG.untitledOof; // "(No subject)" as Outlook writes it stays as it is
+    else if (blank) return null;
     const cancelled = startsWithAny(text, CONFIG.cancelledPrefixes) || startsWithAny(subject, CONFIG.cancelledPrefixes);
     // declined: the title says so, or your response in the label does ("…, Declined" / "Rifiutato")
     const declined = startsWithAny(text, CONFIG.declinedPrefixes) || startsWithAny(subject, CONFIG.declinedPrefixes) || response === "declined";
-    return { subject, start, end, allDay, busy, organizer, response, own: organizer === null, cancelled, declined, label: text };
+    return { subject, start, end, allDay, busy, organizer, response, own: organizer === null, cancelled, declined, label: text,
+      ...(untitled ? { untitled } : {}) };
   }
 
   function datesFromUrl(url, s = {}) {
@@ -453,8 +462,9 @@
     for (const d of visibleDates) {
       const dayStart = `${d}T00:00`, dayEnd = `${addDays(d, 1)}T00:00`;
       const fresh = events.filter((e) => e.start < dayEnd && e.end > dayStart)
-        .map(({ subject, start, end, allDay, busy, organizer = null, response = null, cancelled = false, declined = false }) =>
-          ({ subject, start, end, allDay, busy, organizer, response, ...(cancelled ? { cancelled } : {}), ...(declined ? { declined } : {}) }));
+        .map(({ subject, start, end, allDay, busy, organizer = null, response = null, cancelled = false, declined = false, untitled = false }) =>
+          ({ subject, start, end, allDay, busy, organizer, response, ...(cancelled ? { cancelled } : {}), ...(declined ? { declined } : {}),
+            ...(untitled ? { untitled } : {}) }));
       if (keepAllDayFor.includes(d)) {
         const k = (e) => `${String(e.subject).toLowerCase()}|${e.start}|${e.end}`;
         const have = new Set(fresh.map(k));

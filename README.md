@@ -234,7 +234,8 @@ More rules:
   back to the default. The blue blocks they make can be changed like any other block. An event over several days
   (Wed → Fri) is on each working day; weekends and holidays are skipped.
 - **Leave.** An all-day *Out of office* or vacation event fills the day on your vacation issue. If Jira already has
-  a leave worklog that day, the day counts as fully booked.
+  a leave worklog that day, the day counts as fully booked. An event shown as *Out of office* **without a title** is
+  time off too, also for part of a day (e.g. 14:00–18:00).
 - **Ignored events.** Declined and cancelled events are ignored, and so are events with one of your ignore words.
 - **Events at the same time** are both proposed in full, side by side, like in your calendar. Drag or resize them
   to split the time the way you want.

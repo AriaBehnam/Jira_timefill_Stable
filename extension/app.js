@@ -1005,11 +1005,13 @@ function sendButton(pl) {
   const e = entryOf(pl);
   if (!e) return "";
   // in the same row as Save; when it can't be sent, greyed out and the reason on hover
-  const why = !lastPlan?.jira_ok ? "Jira is not connected" : e.future ? "can be sent once it has happened" : "";
+  // an event later than now can be sent too (you decide)
+  const why = !lastPlan?.jira_ok ? "Jira is not connected" : "";
   return `<button class="btn tiny primary" id="pl-send" ${why ? `disabled title="${esc(why)}"`
     : `title="${esc(`writes ${hrs(e.minutes)} on ${issueTitle(e.issue)}, ${e.start_hm}–${e.end_hm}, to Jira now`
       + (e.start < pl.start || e.end > pl.end ? `\n(this block and the touching block(s) of the same issue: one worklog)` : "")
-      + `\ncomment: ${e.comment || "(none)"}`)}"`}>Send to Jira</button>`;
+      + `\ncomment: ${e.comment || "(none)"}`
+      + (e.future ? `\n(later than now: it is written to Jira all the same)` : ""))}"`}>Send to Jira</button>`;
 }
 async function sendPlanned(btn) {
   const pop = document.getElementById("pop");
@@ -1067,7 +1069,7 @@ function openReview(onlyDate) {
       </div>
       <div class="rv-scroll">
         <table class="rv">
-          <thead><tr><th><label class="rv-all"><input type="checkbox" id="rv-all-box" title="select all (worklogs later than now stay unticked)"> Approve</label></th><th>Day</th><th>Time</th><th>Hours</th><th>Jira issue</th><th>Comment written to Jira</th><th>From</th><th>Result</th></tr></thead>
+          <thead><tr><th><label class="rv-all"><input type="checkbox" id="rv-all-box" title="select all"> Approve</label></th><th>Day</th><th>Time</th><th>Hours</th><th>Jira issue</th><th>Comment written to Jira</th><th>From</th><th>Result</th></tr></thead>
           <tbody>${rows.map(({ d, e }) => `
             <tr data-id="${esc(e.id)}" class="${e.future ? "fut" : ""}">
               <td><input type="checkbox" class="rv-ok ${e.future ? "fut" : ""}" value="${esc(e.id)}"></td>
@@ -1076,7 +1078,7 @@ function openReview(onlyDate) {
               <td class="mono">${hrs(e.minutes)}</td>
               <td><b data-notr>${esc(issueTitle(e.issue))}</b><div class="ik">${esc(e.issue)}</div></td>
               <td class="small">${e.comment ? `<span data-notr>${esc(e.comment)}</span>` : `<span class="muted">(none)</span>`}</td>
-              <td class="small">${esc(e.source)}${e.future ? `<div class="warn">not happened yet</div>` : ""}</td>
+              <td class="small">${esc(e.source)}${e.future ? `<div class="warn">later than now</div>` : ""}</td>
               <td class="rv-res small"></td>
             </tr>`).join("")}</tbody>
         </table>
@@ -1814,9 +1816,12 @@ function topData(r) {
   const others = [...used].filter((k) => k && k !== "internal" && !Object.hasOwn(named, k)).sort();
   const palette = [...(r.phases || []).map((p) => p.token), ...others, "internal"];
   const order = [...palette, ""].filter((k) => used.has(k));
-  // a phase keeps its colour in every period: its place in the lifecycle (Settings), then the other phases, then internal
-  const SLOTS = [1, 2, 3, 4, 6, 7, 5];
-  const color = (k) => (k === "" ? "var(--c-other)" : `var(--c${SLOTS[palette.indexOf(k) % SLOTS.length]})`);
+  // a phase keeps its colour in every period: the colours go, in lifecycle order, to the phases you have hours on
+  // (any time), so no colour is spent on a phase you never used and two phases share a colour only past seven
+  const SLOTS = [1, 2, 3, 4, 7, 6, 5];
+  const ever = new Set(r.days.flatMap((d) => Object.values(d.byProjectPhase || {}).flatMap((ph) => Object.keys(ph))));
+  const colored = palette.filter((k) => ever.has(k) || used.has(k));
+  const color = (k) => (k === "" ? "var(--c-other)" : `var(--c${SLOTS[colored.indexOf(k) % SLOTS.length]})`);
   const label = (k) => (k === "" ? tr("No phase") : k === "internal" ? tr("Internal")
     : Object.hasOwn(named, k) && named[k] !== k ? `${tr(named[k])} (${k})` : k);
   const series = order.map((k) => ({ id: `ph-${k || "none"}`, label: label(k), color: color(k), value: (x) => x.ph[k] || 0 }));
@@ -1955,9 +1960,9 @@ function route() {
 }
 window.addEventListener("hashchange", route);
 document.getElementById("review").addEventListener("change", (ev) => {
-  // "select all": every worklog that has already happened (later ones stay unticked); posting still needs "Post"
+  // "select all": every worklog, also the ones later than now; posting still needs "Post"
   if (ev.target.id === "rv-all-box")
-    document.querySelectorAll("#review .rv-ok:not(.fut):not(:disabled)").forEach((c) => (c.checked = ev.target.checked));
+    document.querySelectorAll("#review .rv-ok:not(:disabled)").forEach((c) => (c.checked = ev.target.checked));
   reviewSelection();
 });
 document.getElementById("review").addEventListener("mousedown", (ev) => { if (ev.target.id === "review") closeReview(); });

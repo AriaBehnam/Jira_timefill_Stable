@@ -230,6 +230,19 @@ export async function watchOutlookTabs() {
       for (const t of await chrome.tabs.query({ url: OUTLOOK_TABS })) connectTab(t);
     });
   }
+  // Left open for a while, the browser may put this tab to sleep (Edge "sleeping tabs", Chrome "Memory Saver"):
+  // asleep it can't keep the connection, so Outlook would lose its badge and not be read. Ask to keep it awake.
+  try {
+    const me = await chrome.tabs.getCurrent?.();
+    if (me?.id !== undefined) await chrome.tabs.update(me.id, { autoDiscardable: false });
+  } catch { /* not in a tab, or the browser doesn't allow it */ }
+  // When you go to an Outlook tab, the background page asks this page to connect it (if it isn't already).
+  chrome.runtime.onMessage?.addListener((msg, _sender, reply) => {
+    if (msg?.type !== "timefill-connect") return false;
+    reply({ ok: true });
+    if (!connected.has(msg.tabId)) chrome.tabs.get(msg.tabId).then((t) => isOutlook(t?.url) && connectTab(t), () => {});
+    return false;
+  });
   for (const t of await chrome.tabs.query({ url: OUTLOOK_TABS })) connectTab(t);
   chrome.tabs.onUpdated.addListener((id, info, tab) => {
     if (info.status !== "complete" || !isOutlook(tab.url)) return;

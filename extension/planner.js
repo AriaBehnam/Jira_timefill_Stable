@@ -131,9 +131,15 @@ export function detectPhase(subject, s) {
   return [best.phase.token, ...phasesOf(s).filter((p) => p.type === best.phase.type && p.token !== best.phase.token).map((p) => p.token)];
 }
 
+// What Outlook writes for an event without a title (the reader stores these shown as Out of office as untitled).
+const NO_TITLE = /^\(?\s*(?:no title|untitled|no subject|nessun titolo|senza titolo|nessun oggetto)?\s*\)?$/i;
+
 export function classify(ev, projects, s) {
   const subj = (ev.subject || "").trim();
   const low = subj.toLowerCase();
+  // shown as Out of office and no title: time off (there is no name to match a project or an ignore keyword)
+  if (ev.busy === OOF && s.use_oof_status !== false && (ev.untitled || NO_TITLE.test(subj)))
+    return { type: "vacation", issue: s.vacation_issue };
   if (splitList(s.ignore_keywords).some((k) => low.includes(k.toLowerCase())))
     return { type: "ignored", reason: "matches an ignore keyword" };
   const vacKw = splitList(s.vacation_keywords).some((k) => low.includes(k.toLowerCase()));

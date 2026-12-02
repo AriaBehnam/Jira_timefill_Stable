@@ -316,6 +316,12 @@ test("all-day events: weekends skipped, Free reminders without a keyword ignored
   assert.deepEqual([...new Set(onSite.entries.map((e) => e.kind))], ["planned"]);
   const away = buildPlan("2026-11-02", "2026-11-02", [allDay("Away", "2026-11-02", "2026-11-03", 3)], [], [DELTA], S, [], LATER).days[0];
   assert.deepEqual(away.entries.map((e) => [e.issue, e.minutes]), [["LEAVE-1", 480]]);
+  // shown as Out of office without a title (timed or all day): time off, also when a part of the day
+  const untitled = (subject, extra) => buildPlan("2026-11-02", "2026-11-02", [ev(subject, "2026-11-02", "13:00", "17:00", { busy: 3, ...extra })], [], [DELTA], S, [], LATER).days[0];
+  assert.deepEqual(untitled("Out of office", { untitled: true }).entries.map((e) => [e.issue, e.kind, e.start_hm, e.end_hm]), [["LEAVE-1", "vacation", "13:30", "17:00"]]);
+  assert.deepEqual(untitled("(No title)").entries.map((e) => [e.issue, e.kind]), [["LEAVE-1", "vacation"]]);
+  // with a title but no keyword it stays "not matched" (you choose)
+  assert.deepEqual(untitled("Dentist").entries, []);
   // declined / cancelled all-day events fill nothing
   assert.deepEqual(week([allDay("Declined: Delta demo", "2026-11-02", "2026-11-05", 2), allDay("Canceled: Delta site", "2026-11-05", "2026-11-06", 2)]), [0, 0, 0, 0, 0, 0, 0]);
 });

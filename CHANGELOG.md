@@ -3,6 +3,36 @@
 All notable changes to the Timefill Chrome extension (`extension/`). Timefill is designed by Aria Behnam.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions match `extension/manifest.json`.
 
+## [3.0.4] - 2026-12-02
+
+### Fixed
+- **Out-of-office events without a title were not counted as time off.** An event shown as *Out of office* with no
+  title (empty, or "(No subject)" as Outlook writes it) now goes to your vacation issue, all day or for part of a
+  day. Before, an empty one was not read at all and a part-day one was left as *not matched*. Out-of-office events
+  with a title work as before (a project keyword wins; without one you choose).
+- **The Outlook badge disappeared when Timefill had been open for a long time.** The browser put the Timefill tab to
+  sleep (Edge "sleeping tabs", Chrome "Memory Saver"), which cut its connection to Outlook: no badge and no reading
+  until you went back to Timefill. Timefill now asks the browser to keep its tab awake, and when you go to your
+  Outlook calendar it connects again by itself (a Timefill tab that is asleep anyway is woken up). Outlook is still
+  read only while Timefill is open.
+
+## [3.0.3] - 2026-11-30
+
+### Changed
+- **Chart colours are easier to tell apart.** Blue and violet, and orange next to pink or yellow, looked almost the
+  same, and green and orange were hard to separate for colour-blind readers. The seven chart colours are now blue,
+  orange, aqua, yellow, magenta, brown and violet: any two of them are clearly different, also for colour-blind
+  readers and on the dark page, so they can stand next to each other in any order.
+- In *Projects you spent the most time on*, the colours go only to the phases you have hours on, so the first
+  colours are not spent on phases you never use and two phases share a colour only when you use more than seven.
+
+## [3.0.2] - 2026-11-27
+
+### Changed
+- **Worklogs later than now can be sent to Jira.** "Send to Jira" in an event's box works for an event that hasn't
+  ended yet (or is on a later day), and "select all" in *Review & approve* ticks those too. They are still marked
+  *later than now*, so you can see them before you approve.
+
 ## [3.0.1] - 2026-11-27
 
 ### Fixed

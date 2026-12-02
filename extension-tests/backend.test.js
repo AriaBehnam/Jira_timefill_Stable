@@ -7,6 +7,36 @@ import { beforeEach, test } from "node:test";
 
 import { ALPHA, DEFAULTS } from "./helpers.js";
 
+test("Outlook connections: the page asks not to be put to sleep, and connects an Outlook tab when the background asks", async () => {
+  // a fresh copy of backend.js (its own connection list)
+  const { watchOutlookTabs } = await import("../extension/backend.js?sleep");
+  const ports = [], updates = [];
+  let onMessage = null;
+  const saved = { tabs: chrome.tabs, runtime: chrome.runtime };
+  chrome.tabs = { ...saved.tabs,
+    query: async () => [],
+    getCurrent: async () => ({ id: 3 }),
+    update: async (id, props) => { updates.push([id, props]); },
+    get: async (id) => ({ id, url: id === 9 ? "https://outlook.office.com/calendar/view/week" : "https://example.com/" }),
+    connect: () => { const p = { onDisconnect: { addListener() {} }, disconnect() {} }; ports.push(p); return p; },
+    onUpdated: { addListener() {} }, onRemoved: { addListener() {} } };
+  chrome.runtime = { onMessage: { addListener: (f) => { onMessage = f; } } };
+  try {
+    await watchOutlookTabs();
+    assert.deepEqual(updates, [[3, { autoDiscardable: false }]]);
+    const replies = [];
+    onMessage({ type: "timefill-connect", tabId: 9 }, {}, (r) => replies.push(r));
+    onMessage({ type: "timefill-connect", tabId: 5 }, {}, (r) => replies.push(r)); // not Outlook: not connected
+    onMessage({ type: "something else" }, {}, (r) => replies.push(r));
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(replies, [{ ok: true }, { ok: true }]);
+    assert.equal(ports.length, 1);
+    onMessage({ type: "timefill-connect", tabId: 9 }, {}, () => {}); // already connected: nothing new
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(ports.length, 1);
+  } finally { chrome.tabs = saved.tabs; chrome.runtime = saved.runtime; }
+});
+
 // --- fake Chrome APIs ---------------------------------------------------------
 let store;
 globalThis.chrome = {
