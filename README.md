@@ -145,6 +145,11 @@ In **Settings → Phases & roles** you can set:
 
 Add, remove or reorder rows to match how your team works.
 
+A Jira issue whose summary names no phase (for example a feasibility-study epic `26.023 - Name` without child
+issues, with the hours logged on the epic itself) takes its phase from its Jira issue type when the type's name
+has one of the phase words ("Feasibility study" → `SDF`). Otherwise, if its code is a study code only (`26.023`,
+no `.P01`), it counts as the first pre-sale phase (`SDF` Feasibility).
+
 ---
 
 ## Everyday use
@@ -229,7 +234,9 @@ More rules:
 
 - **All-day events: you choose.** Every all-day event of a working day is shown in the day's all-day row. Busy and
   out-of-office ones with a project start ticked ☑; Free ones and ones without a project start unticked ☐. The
-  ticked ones share what the day still needs (working hours − Jira − timed events of that day), e.g. 4h + 4h.
+  ticked ones share what the day still needs (working hours − Jira − timed events of that day that are filled),
+  e.g. 4h + 4h. A timed event without a project keeps no time: the all-day event fills up to the end of your day
+  (give that event a project and it takes its time back).
   Click one to tick or untick events, pick another project and phase, or type your own hours; **Reset day** goes
   back to the default. The blue blocks they make can be changed like any other block. An event over several days
   (Wed → Fri) is on each working day; weekends and holidays are skipped.

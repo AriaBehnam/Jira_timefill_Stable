@@ -197,10 +197,12 @@ async function askTab(tabId, msg) {
 /* While this page is open it keeps a connection to every Outlook tab. The reader in the tab watches the
    calendar only while it has a connection, so closing the Timefill tab stops all reading. */
 const connected = new Map(); // tabId -> port
+const connecting = new Set(); // tabIds being connected right now
 const isOutlook = (url) => /^https:\/\/outlook\.(office\.com|office365\.com|cloud\.microsoft)\//i.test(url || "");
 
 async function connectTab(tab) {
   if (connected.has(tab.id)) return;
+  connecting.add(tab.id);
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["outlook-parser.js", "content.js"] });
     const port = chrome.tabs.connect(tab.id, { name: "timefill-app" });
@@ -212,6 +214,7 @@ async function connectTab(tab) {
       if (connected.get(tab.id) === port) connected.delete(tab.id);
     });
   } catch { /* tab not ready (e.g. still loading or signed out): tabs.onUpdated retries */ }
+  finally { connecting.delete(tab.id); }
 }
 
 function disconnectAll() {
@@ -232,15 +235,17 @@ export async function watchOutlookTabs() {
   }
   // Left open for a while, the browser may put this tab to sleep (Edge "sleeping tabs", Chrome "Memory Saver"):
   // asleep it can't keep the connection, so Outlook would lose its badge and not be read. Ask to keep it awake.
-  try {
-    const me = await chrome.tabs.getCurrent?.();
-    if (me?.id !== undefined) await chrome.tabs.update(me.id, { autoDiscardable: false });
-  } catch { /* not in a tab, or the browser doesn't allow it */ }
-  // When you go to an Outlook tab, the background page asks this page to connect it (if it isn't already).
+  // (not waited for: connecting the Outlook tabs never waits on it)
+  Promise.resolve(chrome.tabs.getCurrent?.())
+    .then((me) => me?.id !== undefined && chrome.tabs.update(me.id, { autoDiscardable: false }))
+    .catch(() => { /* not in a tab, or the browser doesn't allow it */ });
+  // When you go to an Outlook tab, the background page asks this page to connect it. Only a tab that is neither
+  // connected nor being connected is connected; a working connection is never touched.
   chrome.runtime.onMessage?.addListener((msg, _sender, reply) => {
     if (msg?.type !== "timefill-connect") return false;
     reply({ ok: true });
-    if (!connected.has(msg.tabId)) chrome.tabs.get(msg.tabId).then((t) => isOutlook(t?.url) && connectTab(t), () => {});
+    const idle = (id) => !connected.has(id) && !connecting.has(id);
+    if (idle(msg.tabId)) chrome.tabs.get(msg.tabId).then((t) => isOutlook(t?.url) && idle(t.id) && connectTab(t), () => {});
     return false;
   });
   for (const t of await chrome.tabs.query({ url: OUTLOOK_TABS })) connectTab(t);

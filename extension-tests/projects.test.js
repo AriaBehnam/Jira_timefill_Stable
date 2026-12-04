@@ -224,3 +224,37 @@ test("issues are shown as '<project> – <phase>' from the summaries already sto
   assert.equal(titleFromSummary("26.008.P08 Example · COMM · SD"), "26.008.P08 Example – COMM · SD");
   assert.equal(titleFromSummary("VACANZA - Task interno"), "VACANZA - Task interno");
 });
+
+test("a study epic without child issues (hours on the epic itself) is the Feasibility phase", async () => {
+  // a study alone: the epic is its own only phase -> SDF, a project in status Feasibility
+  const golf = epic("STUDY-50", "26.023 - Golf Works");
+  const jira = fakeJira([["worklogAuthor", [golf]]], { minutes: { "STUDY-50": 720 } });
+  const data = { projects: [] };
+  await refresh(jira, DEFAULTS, data);
+  const p = decorate(data.projects[0]);
+  assert.deepEqual(p.phases.map((i) => [i.key, i.label, i.phase, i.role]), [["STUDY-50", "SDF", "SDF", null]]);
+  assert.equal(p.status, "SDF");
+  assert.equal(statusName(p.status), "Feasibility");
+  assert.equal(issueFor(p, "SD")[0], "STUDY-50");
+  assert.equal(issueTitle(p, p.phases[0]), "26.023 - Golf Works – SDF");
+
+  // the same study joined to the project epic of the job: an event about the feasibility goes to the study epic
+  const study = epic("STUDY-77", "26.006 - Echo Line 2");
+  const prj = epic("PRJ-227", "26.006.P06 - Echo Line 2");
+  const prjKids = ["INIT · MGMT", "INIT · SD", "EXEC · MGMT", "EXEC · SD"].map((l, n) => iss(`PRJ-${228 + n}`, `26.006.P06 Echo Line 2 · ${l}`, { parent: prj, cat: n < 2 ? "indeterminate" : "new" }));
+  const jira2 = fakeJira([["worklogAuthor", [study, prjKids[0]]], ["parent in (", prjKids]], { minutes: { "STUDY-77": 300 } });
+  const data2 = { projects: [] };
+  await refresh(jira2, DEFAULTS, data2);
+  const q = decorate(data2.projects[0]);
+  assert.deepEqual(q.phases.map((i) => [i.key, i.phase]), [["STUDY-77", "SDF"], ["PRJ-228", "INIT"], ["PRJ-229", "INIT"], ["PRJ-230", "EXEC"], ["PRJ-231", "EXEC"]]);
+  assert.equal(issueFor(q, "SD", ["SDF", "INIT"])[0], "STUDY-77");
+  assert.equal(issueFor(q, "SD", ["INIT"])[0], "PRJ-229");
+});
+
+test("an issue without a phase in its summary takes it from its issue type; project epics stay without one", async () => {
+  const { unnamedPhase } = await import("../extension/projects.js");
+  assert.equal(unnamedPhase("Hotel review", "Feasibility study"), "SDF");
+  assert.equal(unnamedPhase("26.023 - Golf Works", "Epic"), "SDF");       // study code only
+  assert.equal(unnamedPhase("26.006.P06 - Echo Line 2", "Epic"), null);   // a project code: no phase guessed
+  assert.equal(unnamedPhase("Internal meetings", "Task"), null);
+});

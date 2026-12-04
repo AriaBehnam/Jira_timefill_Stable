@@ -368,12 +368,17 @@ test("all-day candidates, 2–6 Nov: every all-day event is kept; Thu 5 = [Delta
   assert.deepEqual(p.days.map((d) => d.candidates.length), [0, 0, 1, 3, 1]);
   assert.equal(p.days[2].candidates[0].key, thu.candidates[0].key);
   assert.deepEqual(p.days.map((d) => d.planned / 60), [0, 0, 8, 8, 7]);
-  // a timed event that day takes its own time first: (8h - 1h) / 2
-  const visit = { subject: "Visit", start: "2026-11-05T12:00", end: "2026-11-05T13:00", allDay: false, busy: 2 };
+  // a timed event that is filled that day takes its own time first: (8h - 1h) / 2
+  const visit = { subject: "Delta visit", start: "2026-11-05T12:00", end: "2026-11-05T13:00", allDay: false, busy: 2 };
   const thu2 = plan({}, [visit]).days[3];
   assert.deepEqual(thu2.candidates.filter((x) => x.on).map((x) => x.minutes), [210, 210]);
   assert.ok(thu2.segments.filter((x) => x.source === "all_day").every((x) => x.end <= 720 || x.start >= 780)); // not over 12-13
-  assert.deepEqual(thu2.all_day_timed.map((x) => x.label), ["Visit"]);
+  assert.deepEqual(thu2.all_day_timed.map((x) => x.label), ["Delta visit"]);
+  // a timed event without a project fills nothing, so it keeps no time: the all-day events fill the whole day
+  const thuU = plan({}, [{ ...visit, subject: "Visit" }]).days[3];
+  assert.deepEqual(thuU.candidates.filter((x) => x.on).map((x) => x.minutes), [240, 240]);
+  assert.deepEqual([thuU.planned / 60, thuU.missing], [8, 0]);
+  assert.deepEqual(thuU.all_day_timed, []);
   // your choices: tick the training, type 2h for "Delta" -> the rest is split between the other two
   const key = (i) => `2026-11-05|${thu.candidates[i].key}`;
   const thu3 = plan({ [key(2)]: { on: true }, [key(1)]: { minutes: 120 } }).days[3];

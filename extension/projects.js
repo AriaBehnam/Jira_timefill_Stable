@@ -15,6 +15,10 @@
 //             Each of its issues gets its own calendar keywords (no role word needed).
 //   Two epics with the SAME code (e.g. a feasibility-study epic and the project epic of the same job) are one
 //   project: the epic that is further along in the phases names it, the other's phases are kept in it.
+//   An issue whose summary names no phase (e.g. a study epic without child issues, "26.023 - Name", where the
+//   hours are logged on the epic itself) gets its phase from its Jira issue type when the type's name has a
+//   phase word ("Feasibility study" -> SDF), else, when its code is only a study code (xx.xxx, no .Pxx), the
+//   first pre-sale phase (the feasibility study, SDF).
 //
 // Phases and roles (their names in Jira, what Timefill shows, lifecycle order) come from Settings → Phases &
 // roles (config.js). Project status is detected from the phase names, never a separate "Active" state:
@@ -24,7 +28,7 @@
 import { phasesOf, rolesOf } from "./config.js";
 
 /** Bump when the stored project list must be rebuilt from Jira after an update. */
-export const MODEL_VERSION = 5;
+export const MODEL_VERSION = 6;
 export const TYPE_MODES = ["auto", "external", "internal"];
 // Statuses saved by earlier versions -> phase token
 const LEGACY_STATUS = { "pre-sale": "INIT", project: "EXEC", commissioning: "COMM", active: "auto" };
@@ -32,7 +36,7 @@ const LEGACY_STATUS = { "pre-sale": "INIT", project: "EXEC", commissioning: "COM
 /* phases and roles from Settings (configure() is called with the settings before anything else is used) */
 export let ROLES = [];
 export let PHASE_NAMES = {};
-let ORDER = [], PHASE_TYPE = {}, PHASE_RE = /(?!)/g, ROLE_RE = /(?!)/g;
+let ORDER = [], PHASE_TYPE = {}, PHASE_RE = /(?!)/g, ROLE_RE = /(?!)/g, PHASE_WORDS = [];
 const reAlt = (tokens) => tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length).join("|");
 const tokenRe = (tokens) => (tokens.length ? new RegExp(`(?<![A-Za-z0-9])(${reAlt(tokens)})(?![A-Za-z0-9])`, "gi") : /(?!)/g);
 export function configure(settings = {}) {
@@ -40,6 +44,7 @@ export function configure(settings = {}) {
   ORDER = phases.map((p) => p.token);
   PHASE_NAMES = Object.fromEntries(phases.map((p) => [p.token, p.name]));
   PHASE_TYPE = Object.fromEntries(phases.map((p) => [p.token, p.type]));
+  PHASE_WORDS = phases.map((p) => ({ token: p.token, re: tokenRe(String(p.words || "").split(",").map((w) => w.trim()).filter(Boolean)) }));
   PHASE_RE = tokenRe(ORDER);
   ROLES = roles.map((r) => r.token);
   ROLE_RE = tokenRe(ROLES);
@@ -97,6 +102,20 @@ export function labelTokens(label) {
     if (other && other.length <= 12 && !/\s/.test(other)) phase = other.toUpperCase();
   }
   return { phase, role };
+}
+
+/**
+ * The phase of an issue whose summary names none (label "main"), or null:
+ *   - a phase word in the name of its Jira issue type ("Feasibility study" -> SDF; Epic, Task, Story... have none);
+ *   - otherwise, if its summary code is only a study code ("26.023 - Name", no ".Pxx"), the first pre-sale phase.
+ */
+export function unnamedPhase(summary, issueTypeName = "") {
+  const type = clean(issueTypeName);
+  if (type && !/^(epic|epica|task|attività|story|storia|sub-?task|sottoattività|bug)$/i.test(type))
+    for (const { token, re } of PHASE_WORDS) { re.lastIndex = 0; if (re.test(type)) return token; }
+  const code = (CODE_RE.exec(clean(summary)) || [])[1] || "";
+  if (/^\d{2}\.\d{3}$/.test(code)) return ORDER.find((t) => PHASE_TYPE[t] === "presale") || null;
+  return null;
 }
 
 /* ----------------------------------------------------------- internal / external */
@@ -275,8 +294,14 @@ export async function refresh(jira, settings, data) {
   const info = (r, project) => {
     const f = r.fields || {};
     const st = f.status || {};
-    const label = phaseLabel(f.summary || "", project.name) || "main";
-    return { key: r.key, summary: clean(f.summary), label, ...labelTokens(label), status: st.name || "", status_category: st.statusCategory?.key || "", via: via[r.key] || "related" };
+    let label = phaseLabel(f.summary || "", project.name) || "main";
+    let tokens = labelTokens(label);
+    if (label === "main") { // no phase in the summary: from the issue type or the study code
+      const ph = unnamedPhase(f.summary || "", f.issuetype?.name);
+      tokens = { phase: ph, role: null };
+      if (ph) label = ph;
+    }
+    return { key: r.key, summary: clean(f.summary), label, ...tokens, status: st.name || "", status_category: st.statusCategory?.key || "", via: via[r.key] || "related" };
   };
   const projectFor = (id, base) => (built[id] ||= { id, keywords: [], status_mode: "auto", issues: [], ...base });
   const addPhase = (p, r) => { if (!p.issues.some((i) => i.key === r.key)) p.issues.push(info(r, p)); };

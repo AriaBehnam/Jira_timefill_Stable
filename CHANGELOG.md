@@ -3,6 +3,36 @@
 All notable changes to the Timefill Chrome extension (`extension/`). Timefill is designed by Aria Behnam.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions match `extension/manifest.json`.
 
+## [3.0.7] - 2026-12-04
+
+### Fixed
+- **Feasibility studies after the change in Jira.** A feasibility study is now a single epic (e.g. "26.023 - Name")
+  without the former "· SDF · SD" child issue, and the hours are logged on the epic itself. Timefill read such an
+  epic as a phase without a name ("main"), so its hours counted as *Project* in the charts instead of *Pre-sale*,
+  the project's status showed "MAIN" instead of *Feasibility*, and on a job that also has a project epic an event
+  about the feasibility went to a pre-sale issue instead of the study. An issue whose summary names no phase now
+  takes it from its Jira issue type (a type name with a phase word, e.g. "Feasibility study" → SDF) or, when its
+  code is a study code only (26.023, no .P01), counts as the Feasibility phase (SDF). The project list is read
+  again from Jira by itself after the update.
+
+## [3.0.6] - 2026-12-02
+
+### Fixed
+- **An all-day event did not fill the day up to the end of your working time.** A timed event still without a
+  project (shown in dotted lines, *no project keyword in the title*) kept its hours from the all-day event even
+  though it fills nothing, so the end of the day showed as *missing*. Now only timed events that are filled take
+  their time first; the all-day event fills the rest of the day. Give that event a project and it takes its time
+  back from the all-day event.
+
+## [3.0.5] - 2026-12-02
+
+### Fixed
+- **Outlook stopped being read when you changed the week (since 3.0.4).** The reconnect added in 3.0.4 could reload
+  the Timefill page when it answered the background page slowly, which cut the connection to Outlook while you were
+  moving between weeks. A loaded Timefill page is now never reloaded: it is only asked to connect an Outlook tab
+  that is not connected (or being connected) already, and a page change inside Outlook is left to Timefill as
+  before. Only a Timefill tab that the browser has really unloaded is loaded again.
+
 ## [3.0.4] - 2026-12-02
 
 ### Fixed

@@ -306,7 +306,7 @@ export function buildDay(day, events, worklogs, projects, s, overrides, now, ign
     }
   }
   // all your entries: one that replaces this day's all-day event may have been moved to another day
-  const allDay = allDayCandidates(day, allDayEvents, unmatched, pieces, free, windows, target, loggedToday, rnd, allDayChoices, overrides);
+  const allDay = allDayCandidates(day, allDayEvents, pieces, free, windows, target, loggedToday, rnd, allDayChoices, overrides);
   pieces.push(...allDay.pieces);
   for (const p of allDay.pieces) free = subtract(free, p.start, p.end);
   // Missing = free working-hour slots, but only as many hours as the day still needs
@@ -531,8 +531,10 @@ const union = (ivs) => {
  *     of its working days, with the same key;
  *   - Busy / Tentative / Out-of-office events with a project start ticked; Free ones, and ones without a project,
  *     start unticked (you can tick them and pick a project);
- *   - the ticked ones share what the day still has: expected hours - Jira - timed events of the day (events
- *     to fill, your manual entries, and events still without a project); a split in steps of the rounding;
+ *   - the ticked ones share what the day still has: expected hours - Jira - timed events of the day that are
+ *     filled (events to fill, your manual entries); a split in steps of the rounding. A timed event still without
+ *     a project fills nothing, so it keeps no time: the all-day event covers it (give it a project and it takes
+ *     its time back);
  *   - your choices per day + event (choices["<day>|<key>"] = {on, issue, minutes}) replace the defaults.
  *     Hours you typed are kept even if the day goes over its expected hours.
  * The hours are placed in the free working time of the day, then after it if you asked for more.
@@ -540,7 +542,7 @@ const union = (ivs) => {
 /** The key a block filled from an all-day event is edited under (that day only): "ad:<day>|<event key>". */
 export const allDayEditKey = (day, key) => `ad:${day}|${key}`;
 
-function allDayCandidates(day, allDayEvents, unmatched, pieces, free, windows, target, loggedToday, rnd, choices, dayOverrides = []) {
+function allDayCandidates(day, allDayEvents, pieces, free, windows, target, loggedToday, rnd, choices, dayOverrides = []) {
   const seen = new Set(), list = [];
   for (const { ev, c } of allDayEvents) {
     const key = allDayKey(ev);
@@ -562,19 +564,15 @@ function allDayCandidates(day, allDayEvents, unmatched, pieces, free, windows, t
       user_minutes: Number.isFinite(ch.minutes) ? ch.minutes : null, changed: !!(ch.issue || typeof ch.on === "boolean" || Number.isFinite(ch.minutes)),
     });
   }
-  // timed events of the day take their own time first
-  const timedIvs = [
-    ...pieces.filter((p) => p.source === "calendar" || p.source === "manual").map((p) => [p.start, p.end]),
-    ...unmatched.filter((u) => !u.all_day && u.busy !== FREE).map((u) => [u.s, u.e]),
-  ];
+  // timed events of the day that are filled take their own time first (not the ones without a project)
+  const timedIvs = pieces.filter((p) => p.source === "calendar" || p.source === "manual").map((p) => [p.start, p.end]);
   const timedU = union(timedIvs);
   const timedMin = timedU.reduce((n, [a, b]) => n + b - a, 0);
   const vacationMin = pieces.filter((p) => p.kind === "vacation").reduce((n, p) => n + p.end - p.start, 0);
   const room = Math.max(0, target - loggedToday - timedMin - vacationMin);
-  const timed = [
-    ...pieces.filter((p) => p.source === "calendar" || (p.source === "manual" && !String(p.replaces || "").startsWith("ad:"))).map((p) => ({ label: p.label, issue: p.issue, start: fmt(p.start), end: fmt(p.end), minutes: p.end - p.start })),
-    ...unmatched.filter((u) => !u.all_day && u.busy !== FREE).map((u) => ({ label: u.subject, issue: null, start: u.start, end: u.end, minutes: u.e - u.s })),
-  ].sort((a, b) => a.start.localeCompare(b.start));
+  const timed = pieces.filter((p) => p.source === "calendar" || (p.source === "manual" && !String(p.replaces || "").startsWith("ad:")))
+    .map((p) => ({ label: p.label, issue: p.issue, start: fmt(p.start), end: fmt(p.end), minutes: p.end - p.start }))
+    .sort((a, b) => a.start.localeCompare(b.start));
 
   // default split: what is left after the hours you typed, in equal parts (steps of the rounding)
   // edited / posted ones keep what you set (already counted above as your entries); the others share the rest
